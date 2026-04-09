@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>피라미드 홀로그램 3D 시뮬레이션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.150.1/examples/jsm/"
+            }
+        }
+    </script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: 'Pretendard', sans-serif; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        .pointer-events-auto { pointer-events: auto; }
+        
+        /* Custom Scrollbar for sidebar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+    </style>
+</head>
+<body>
+
+    <!-- Start Screen UI -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md transition-opacity duration-700">
+        <div class="text-center p-8 bg-gray-900/80 rounded-3xl border border-cyan-500/30 shadow-[0_0_40px_rgba(34,211,238,0.2)] max-w-lg mx-4">
+            <div class="mb-6 inline-flex items-center justify-center w-20 h-20 rounded-full bg-cyan-900/50 text-cyan-400">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-10 h-10">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+                </svg>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-extrabold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">홀로그램 시뮬레이터</h1>
+            <p class="text-gray-300 mb-8 text-lg leading-relaxed">
+                스마트폰 화면의 2D 영상이 45도 투명 피라미드에 반사되어 <br class="hidden md:block">입체 허상(3D Hologram)으로 변하는 광학 원리를 체험해 보세요.
+            </p>
+            <button id="start-btn" class="px-10 py-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-lg rounded-full transition-all transform hover:scale-105 shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+                시뮬레이션 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div id="ui-layer" class="absolute inset-0 pointer-events-none">
+        
+        <!-- Title & Info -->
+        <div class="pointer-events-auto bg-black/60 backdrop-blur-md border border-white/10 p-5 rounded-2xl max-w-xs absolute top-4 left-4 md:top-8 md:left-8 shadow-2xl">
+            <h1 class="text-xl md:text-2xl font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">피라미드 홀로그램 원리</h1>
+            <p class="text-xs md:text-sm text-gray-300 mb-4 leading-relaxed">
+                바닥 화면의 4방향 영상이 45도로 기울어진 투명 피라미드 면에 반사되어 중앙에 입체 허상(Virtual Image)을 만드는 원리입니다.
+            </p>
+            <div class="text-xs text-cyan-400 bg-cyan-900/30 p-3 rounded-lg border border-cyan-800/50">
+                👆 <strong>조작법:</strong> 화면을 클릭/터치하고 드래그하여 이리저리 돌려보세요. 휠로 확대/축소도 가능합니다.
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="pointer-events-auto bg-black/60 backdrop-blur-md border border-white/10 p-5 rounded-2xl max-w-xs absolute bottom-4 left-4 md:top-8 md:right-8 md:bottom-auto shadow-2xl flex flex-col gap-4">
+            <h2 class="text-base md:text-lg font-semibold text-white mb-2">시뮬레이션 제어</h2>
+            
+            <label class="flex items-center cursor-pointer group">
+                <div class="relative">
+                    <input type="checkbox" id="toggle-rays" class="sr-only" checked>
+                    <div class="block bg-gray-700 w-10 h-6 rounded-full group-hover:bg-gray-600 transition"></div>
+                    <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform translate-x-4 bg-cyan-400"></div>
+                </div>
+                <div class="ml-3 text-sm font-medium text-gray-200">빛의 반사 경로 보기 (Ray Path)</div>
+            </label>
+
+            <label class="flex items-center cursor-pointer group">
+                <div class="relative">
+                    <input type="checkbox" id="toggle-pyramid" class="sr-only" checked>
+                    <div class="block bg-gray-700 w-10 h-6 rounded-full group-hover:bg-gray-600 transition"></div>
+                    <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform translate-x-4 bg-cyan-400"></div>
+                </div>
+                <div class="ml-3 text-sm font-medium text-gray-200">투명 피라미드 표시</div>
+            </label>
+
+            <label class="flex items-center cursor-pointer group">
+                <div class="relative">
+                    <input type="checkbox" id="toggle-virtual" class="sr-only" checked>
+                    <div class="block bg-gray-700 w-10 h-6 rounded-full group-hover:bg-gray-600 transition"></div>
+                    <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform translate-x-4 bg-cyan-400"></div>
+                </div>
+                <div class="ml-3 text-sm font-medium text-gray-200">홀로그램(허상) 강조하기</div>
+            </label>
+
+            <!-- 새롭게 추가되는 홀로그램 선택 버튼 -->
+            <div class="mt-2 pt-4 border-t border-white/10">
+                <h3 class="text-sm font-medium text-gray-200 mb-2">✨ 홀로그램 선택</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-butterfly" class="py-2 bg-gradient-to-r from-pink-500 to-rose-400 hover:from-pink-400 hover:to-rose-300 text-white font-bold rounded-xl transition-all transform hover:scale-[1.02] shadow text-sm">🦋 나비</button>
+                    <button id="btn-earth" class="py-2 bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-400 hover:to-cyan-300 text-white font-bold rounded-xl transition-all transform hover:scale-[1.02] shadow text-sm">🌍 지구</button>
+                    <button id="btn-dino" class="py-2 bg-gradient-to-r from-green-500 to-emerald-400 hover:from-green-400 hover:to-emerald-300 text-white font-bold rounded-xl transition-all transform hover:scale-[1.02] shadow text-sm">🦖 공룡</button>
+                    <button id="btn-random" class="py-2 bg-gradient-to-r from-purple-500 to-indigo-400 hover:from-purple-400 hover:to-indigo-300 text-white font-bold rounded-xl transition-all transform hover:scale-[1.02] shadow text-sm">🎲 랜덤</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toggle Styles -->
+    <style>
+        input:checked ~ .dot { transform: translateX(100%); background-color: #22d3ee; }
+        input:checked ~ .block { background-color: #164e63; }
+    </style>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- 1. Scene Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // 안개 효과로 깊이감 추가
+        scene.fog = new THREE.FogExp2(0x050505, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        // 3인칭 관찰자 시점으로 카메라 배치 (피라미드가 잘 보이도록 거리를 더 띄움)
+        camera.position.set(18, 14, 22);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 + 0.1; // 땅 아래로 너무 많이 내려가지 않게
+
+        // --- 2. Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        const pointLight = new THREE.PointLight(0xffffff, 1);
+        pointLight.position.set(0, 10, 0);
+        scene.add(pointLight);
+
+        // --- 3. Objects ---
+
+        // 3.1 스마트폰/태블릿 (바닥)
+        const deviceGeo = new THREE.BoxGeometry(14, 0.4, 14);
+        const deviceMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
+        const device = new THREE.Mesh(deviceGeo, deviceMat);
+        device.position.y = -0.2;
+        scene.add(device);
+
+        // 화면 영역 (살짝 빛나는 검은색)
+        const screenGeo = new THREE.PlaneGeometry(13, 13);
+        const screenMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
+        const screen = new THREE.Mesh(screenGeo, screenMat);
+        screen.rotation.x = -Math.PI / 2;
+        screen.position.y = 0.01;
+        scene.add(screen);
+
+        // 3.2 분할 영상 (바닥에 투사되는 4개의 이미지)
+        // 시각적 이해를 돕기 위해 각 방향마다 다른 색상의 평면 기하학 도형을 사용
+        const projectionGroup = new THREE.Group();
+        scene.add(projectionGroup);
+
+        function createProjection(color, x, z, rotZ) {
+            const geo = new THREE.PlaneGeometry(2, 3);
+            const mat = new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+            // 테두리
+            const edges = new THREE.EdgesGeometry(geo);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff }));
+            
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.add(line);
+            
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.rotation.z = rotZ;
+            mesh.position.set(x, 0.02, z);
+            return mesh;
+        }
+
+        // 전후좌우 영상 (각 면에 반사될 소스)
+        const projFront = createProjection(0x00ffff, 0, 4, 0);       // Cyan (앞)
+        const projBack = createProjection(0xff00ff, 0, -4, Math.PI); // Magenta (뒤)
+        const projLeft = createProjection(0x00ff00, -4, 0, -Math.PI/2); // Green (좌)
+        const projRight = createProjection(0xffff00, 4, 0, Math.PI/2);  // Yellow (우)
+        
+        projectionGroup.add(projFront, projBack, projLeft, projRight);
+
+        // 3.3 투명 피라미드 (45도 반사판)
+        // CylinderGeometry를 이용해 정확히 45도 각도의 4면체 생성
+        // 밑변 절반=4, 높이=3.5 이면 빗변 각도는 atan(3.5/4)가 되므로 45도가 아님.
+        // 높이=4, 밑변 절반=4 여야 정확히 45도. (tan 45 = 1)
+        // 대각선 반지름(코너) = 4 / cos(45) = 5.656
+        const pyRadiusBottom = 4 / Math.cos(Math.PI / 4);
+        const pyRadiusTop = 0.5 / Math.cos(Math.PI / 4); // 위쪽은 약간 뚫려있음
+        const pyHeight = 3.5; 
+        
+        // 피라미드 거꾸로 뒤집기 (위가 넓고 아래가 좁게 설정)
+        const pyramidGeo = new THREE.CylinderGeometry(pyRadiusBottom, pyRadiusTop, pyHeight, 4, 1, true);
+        const pyramidMat = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.15,
+            roughness: 0.1,
+            metalness: 0.1,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        });
+        
+        const pyramid = new THREE.Mesh(pyramidGeo, pyramidMat);
+        pyramid.rotation.y = Math.PI / 4; // 면이 X, Z 축을 향하도록 45도 회전
+        pyramid.position.y = pyHeight / 2 + 0.02; // 바닥 위에 배치
+        
+        // 피라미드 모서리 선 (시각적 명확성을 위해)
+        const pyEdges = new THREE.EdgesGeometry(pyramidGeo);
+        const pyLine = new THREE.LineSegments(pyEdges, new THREE.LineBasicMaterial({ color: 0x88ccff, transparent: true, opacity: 0.5 }));
+        pyramid.add(pyLine);
+        scene.add(pyramid);
+
+        // 3.4 허상 (Virtual Image - 홀로그램 객체)
+        // 바닥의 4개 영상이 반사되어 뇌가 인식하는 중앙의 입체물
+        const virtualGroup = new THREE.Group();
+        virtualGroup.position.y = pyHeight / 2;
+        scene.add(virtualGroup);
+
+        // 현재 활성화된 홀로그램 객체를 관리할 변수
+        let currentHologram = null;
+
+        // 3.5 빛의 경로 (Ray Paths) 애니메이션
+        const raysGroup = new THREE.Group();
+        scene.add(raysGroup);
+        const dashedLines = [];
+
+        function createRay(startX, startY, startZ, hitX, hitY, hitZ, endX, endY, endZ, color) {
+            const points = [];
+            points.push(new THREE.Vector3(startX, startY, startZ));
+            points.push(new THREE.Vector3(hitX, hitY, hitZ));
+            points.push(new THREE.Vector3(endX, endY, endZ));
+
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineDashedMaterial({
+                color: color,
+                linewidth: 2,
+                scale: 1,
+                dashSize: 0.3,
+                gapSize: 0.2,
+            });
+
+            const line = new THREE.Line(geometry, material);
+            line.computeLineDistances(); // Dashed 선을 위해 필수
+            raysGroup.add(line);
+            dashedLines.push(line);
+            
+            // 반사 지점에 작은 포인트 추가
+            const dotGeo = new THREE.SphereGeometry(0.1);
+            const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const dot = new THREE.Mesh(dotGeo, dotMat);
+            dot.position.set(hitX, hitY, hitZ);
+            raysGroup.add(dot);
+        }
+
+        // 바닥 -> 피라미드 45도 면 -> 관찰자 눈(카메라 방향)
+        // 편의상 중앙 높이(1.75)에서 반사되는 경로를 그림
+        const reflectY = pyHeight / 2;
+        const reflectZ = pyHeight / 2; // 45도 이므로 y와 z의 이동거리가 같음
+        const viewDist = 8;
+
+        createRay(0, 0, 4,  0, reflectY, reflectZ,  0, reflectY, viewDist, 0x00ffff); // Front
+        createRay(0, 0, -4, 0, reflectY, -reflectZ, 0, reflectY, -viewDist, 0xff00ff); // Back
+        createRay(-4, 0, 0, -reflectZ, reflectY, 0, -viewDist, reflectY, 0, 0x00ff00); // Left
+        createRay(4, 0, 0,  reflectZ, reflectY, 0,  viewDist, reflectY, 0, 0xffff00); // Right
+
+        // 관찰자 아이콘 (눈 모양) - 반사된 빛이 닿는 곳
+        function createEye(x, y, z, rotY) {
+            const eyeGroup = new THREE.Group();
+            const eyeGeo = new THREE.SphereGeometry(0.3, 16, 16);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const eye = new THREE.Mesh(eyeGeo, eyeMat);
+            
+            const pupilGeo = new THREE.SphereGeometry(0.15, 16, 16);
+            const pupilMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+            pupil.position.z = 0.2; // 눈동자 앞으로
+            
+            eye.add(pupil);
+            eyeGroup.add(eye);
+            eyeGroup.position.set(x, y, z);
+            eyeGroup.rotation.y = rotY;
+            scene.add(eyeGroup);
+            return eyeGroup;
+        }
+
+        createEye(0, reflectY, viewDist + 0.5, 0); // Front eye
+        createEye(0, reflectY, -(viewDist + 0.5), Math.PI); // Back eye
+        createEye(-(viewDist + 0.5), reflectY, 0, -Math.PI/2); // Left eye
+        createEye((viewDist + 0.5), reflectY, 0, Math.PI/2); // Right eye
+
+
+        // --- 4. Event Listeners (UI Controls) ---
+
+        // 시작 버튼 이벤트
+        document.getElementById('start-btn').addEventListener('click', () => {
+            const startScreen = document.getElementById('start-screen');
+            startScreen.style.opacity = '0';
+            setTimeout(() => {
+                startScreen.style.display = 'none';
+            }, 700); // 0.7초 후 요소를 완전히 숨김
+        });
+
+        document.getElementById('toggle-rays').addEventListener('change', (e) => {
+            raysGroup.visible = e.target.checked;
+        });
+
+        document.getElementById('toggle-pyramid').addEventListener('change', (e) => {
+            pyramid.visible = e.target.checked;
+        });
+
+        document.getElementById('toggle-virtual').addEventListener('change', (e) => {
+            virtualGroup.visible = e.target.checked;
+        });
+
+        // --- 4.1 3D 홀로그램 모델 생성 함수들 ---
+        
+        function createButterfly() {
+            const group = new THREE.Group();
+            
+            // 몸통
+            const bodyGeo = new THREE.CapsuleGeometry(0.08, 0.6, 4, 8);
+            const bodyMat = new THREE.MeshBasicMaterial({color: 0x222222});
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            group.add(body);
+
+            // 날개 재질 (반투명 핑크)
+            const wingGeo = new THREE.PlaneGeometry(1.2, 1.5);
+            const wingMat = new THREE.MeshBasicMaterial({color: 0xff66b2, side: THREE.DoubleSide, transparent: true, opacity: 0.85});
+            
+            const leftWing = new THREE.Mesh(wingGeo, wingMat);
+            leftWing.position.x = -0.6; // 피벗 포인트를 가장자리로 이동
+            const leftWingPivot = new THREE.Group();
+            leftWingPivot.add(leftWing);
+            group.add(leftWingPivot);
+
+            const rightWing = new THREE.Mesh(wingGeo, wingMat);
+            rightWing.position.x = 0.6;
+            const rightWingPivot = new THREE.Group();
+            rightWingPivot.add(rightWing);
+            group.add(rightWingPivot);
+
+            group.rotation.x = Math.PI / 3; // 날아가는 각도
+            group.scale.set(0.9, 0.9, 0.9);
+
+            return {
+                mesh: group,
+                colors: [0xff66b2, 0xffcc00, 0xff66b2, 0xffcc00], // 바닥 영상 색상 (핑크/노랑)
+                update: (time) => {
+                    // 날갯짓 애니메이션
+                    const flap = Math.sin(time * 15) * 0.6 + 0.3;
+                    leftWingPivot.rotation.y = flap;
+                    rightWingPivot.rotation.y = -flap;
+                    // 위아래로 둥둥 떠다님
+                    group.position.y = Math.sin(time * 3) * 0.2;
+                }
+            };
+        }
+
+        function createEarth() {
+            const group = new THREE.Group();
+
+            // 바다 (파란색 구)
+            const oceanGeo = new THREE.SphereGeometry(0.9, 32, 32);
+            const oceanMat = new THREE.MeshBasicMaterial({color: 0x0077be, transparent: true, opacity: 0.9});
+            const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+            group.add(ocean);
+
+            // 육지 (초록색 구를 납작하게)
+            const landMat = new THREE.MeshBasicMaterial({color: 0x228b22});
+            const landGeo = new THREE.SphereGeometry(0.4, 16, 16);
+            
+            const land1 = new THREE.Mesh(landGeo, landMat);
+            land1.position.set(0.7, 0.3, 0.4);
+            land1.scale.set(1.2, 1.8, 0.5);
+            group.add(land1);
+
+            const land2 = new THREE.Mesh(landGeo, landMat);
+            land2.position.set(-0.6, 0.2, 0.6);
+            land2.scale.set(1.5, 1, 0.6);
+            group.add(land2);
+
+            const land3 = new THREE.Mesh(landGeo, landMat);
+            land3.position.set(0.1, -0.6, 0.7);
+            land3.scale.set(1.8, 0.8, 0.5);
+            group.add(land3);
+
+            // 홀로그램 느낌을 위한 와이어프레임
+            const wireframe = new THREE.LineSegments(
+                new THREE.WireframeGeometry(oceanGeo),
+                new THREE.LineBasicMaterial({color: 0x88ccff, transparent: true, opacity: 0.2})
+            );
+            group.add(wireframe);
+
+            return {
+                mesh: group,
+                colors: [0x0077be, 0x228b22, 0x0077be, 0x228b22], // 파랑/초록 테마
+                update: (time) => {
+                    // 지구 자전
+                    group.rotation.y = time * 0.6;
+                }
+            };
+        }
+
+        function createDinosaur() {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: 0x32cd32, transparent: true, opacity: 0.85 });
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x88ff88 });
+
+            const addPart = (geo, x, y, z, rotX = 0) => {
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(x, y, z);
+                mesh.rotation.x = rotX;
+                const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat);
+                mesh.add(edges);
+                group.add(mesh);
+            };
+
+            // 몸통
+            addPart(new THREE.BoxGeometry(0.8, 1.1, 1.4), 0, 0, 0);
+            // 머리
+            addPart(new THREE.BoxGeometry(0.7, 0.7, 1.0), 0, 0.8, 0.8);
+            // 꼬리
+            addPart(new THREE.ConeGeometry(0.4, 1.5, 4), 0, -0.2, -1.2, -Math.PI / 2);
+            // 다리
+            addPart(new THREE.BoxGeometry(0.3, 0.7, 0.3), 0.25, -0.8, 0);
+            addPart(new THREE.BoxGeometry(0.3, 0.7, 0.3), -0.25, -0.8, 0);
+
+            group.scale.set(0.7, 0.7, 0.7);
+
+            return {
+                mesh: group,
+                colors: [0x32cd32, 0xffff00, 0x32cd32, 0xffff00], // 초록/노랑 테마
+                update: (time) => {
+                    // 빙글빙글 돌며 살짝 뜀박질
+                    group.rotation.y = time * 0.8;
+                    group.position.y = Math.abs(Math.sin(time * 8)) * 0.15 - 0.1; 
+                }
+            };
+        }
+
+        function createRandomShape() {
+            const shapes = [
+                new THREE.BoxGeometry(1.5, 1.5, 1.5),
+                new THREE.SphereGeometry(1, 16, 16),
+                new THREE.ConeGeometry(1, 1.5, 16),
+                new THREE.TorusGeometry(0.8, 0.3, 16, 32),
+                new THREE.OctahedronGeometry(1.2)
+            ];
+            const geo = shapes[Math.floor(Math.random() * shapes.length)];
+            
+            const hue = Math.random();
+            const mat = new THREE.MeshBasicMaterial({ 
+                color: new THREE.Color().setHSL(hue, 0.8, 0.5), 
+                transparent: true, opacity: 0.8 
+            });
+            
+            const mesh = new THREE.Mesh(geo, mat);
+            const edges = new THREE.LineSegments(
+                new THREE.EdgesGeometry(geo), 
+                new THREE.LineBasicMaterial({ color: 0xffffff })
+            );
+            mesh.add(edges);
+
+            // 색상 테마 생성
+            const colors = [
+                new THREE.Color().setHSL(hue, 0.8, 0.5).getHex(),
+                new THREE.Color().setHSL((hue + 0.25) % 1, 0.8, 0.5).getHex(),
+                new THREE.Color().setHSL((hue + 0.5) % 1, 0.8, 0.5).getHex(),
+                new THREE.Color().setHSL((hue + 0.75) % 1, 0.8, 0.5).getHex()
+            ];
+
+            return {
+                mesh: mesh,
+                colors: colors,
+                update: (time) => {
+                    mesh.rotation.y = time * 0.5;
+                    mesh.rotation.x = Math.sin(time * 0.5) * 0.2;
+                }
+            };
+        }
+
+        // --- 4.2 홀로그램 변경 함수 ---
+        function setHologram(type) {
+            // 기존 홀로그램 삭제
+            while(virtualGroup.children.length > 0){ 
+                virtualGroup.remove(virtualGroup.children[0]); 
+            }
+
+            // 새 홀로그램 생성
+            if (type === 'butterfly') currentHologram = createButterfly();
+            else if (type === 'earth') currentHologram = createEarth();
+            else if (type === 'dino') currentHologram = createDinosaur();
+            else currentHologram = createRandomShape();
+
+            virtualGroup.add(currentHologram.mesh);
+
+            // 바닥의 4면 영상 색상을 홀로그램 테마에 맞게 변경
+            projFront.material.color.setHex(currentHologram.colors[0]);
+            // 배열 인덱스 1이 우측, 2가 뒤쪽, 3이 좌측
+            projRight.material.color.setHex(currentHologram.colors[1]);
+            projBack.material.color.setHex(currentHologram.colors[2]);
+            projLeft.material.color.setHex(currentHologram.colors[3]);
+
+            // 뿅! 하고 나타나는 효과
+            virtualGroup.scale.set(0.1, 0.1, 0.1);
+            let grow = setInterval(() => {
+                virtualGroup.scale.x += 0.1;
+                virtualGroup.scale.y += 0.1;
+                virtualGroup.scale.z += 0.1;
+                if(virtualGroup.scale.x >= 1) {
+                    virtualGroup.scale.set(1, 1, 1);
+                    clearInterval(grow);
+                }
+            }, 16);
+        }
+
+        // 버튼 이벤트 리스너 연결
+        document.getElementById('btn-butterfly').addEventListener('click', () => setHologram('butterfly'));
+        document.getElementById('btn-earth').addEventListener('click', () => setHologram('earth'));
+        document.getElementById('btn-dino').addEventListener('click', () => setHologram('dino'));
+        document.getElementById('btn-random').addEventListener('click', () => setHologram('random'));
+
+        // 초기 홀로그램 설정 (지구)
+        setHologram('earth');
+
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- 5. Animation Loop ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            controls.update();
+
+            // 현재 활성화된 홀로그램의 자체 애니메이션 실행
+            if (currentHologram && currentHologram.update) {
+                currentHologram.update(time);
+            }
+            
+            // 바닥의 분할 영상 통통 튀는 애니메이션 효과
+            const scaleBounce = 1 + Math.sin(time * 2) * 0.05;
+            projFront.scale.set(scaleBounce, scaleBounce, 1);
+            projBack.scale.set(scaleBounce, scaleBounce, 1);
+            projLeft.scale.set(scaleBounce, scaleBounce, 1);
+            projRight.scale.set(scaleBounce, scaleBounce, 1);
+
+            // 빛의 경로(점선) 애니메이션 (빛이 흘러가는 효과)
+            dashedLines.forEach(line => {
+                line.material.dashOffset -= 0.02; 
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
